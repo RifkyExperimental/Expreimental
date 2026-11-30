@@ -15,12 +15,18 @@ const MAX_MENTION_CARDS = 3;
 
 let db = {};
 try { db = JSON.parse(readFileSync(DATA_FILE, 'utf8')) || {}; } catch { db = {}; }
+// Data lama (kunci tanpa ID grup) dibuang: status AFK sekarang berlaku per grup
+for (const k of Object.keys(db)) if (!k.includes('|')) delete db[k];
 
-const cardCache = new Map(); // jid -> PNG kartu, diisi saat !afk
+const cardCache = new Map(); // kunci AFK -> PNG kartu, diisi saat !afk
 const fontCache = {};
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const numOf = (jid) => jid.split('@')[0];
+
+// Kunci status AFK = ID chat + ID pengirim. Jadi AFK di grup A tidak berlaku di grup B.
+// Di chat pribadi, ID chat adalah ID lawan bicara, jadi tetap terpisah per chat.
+const keyOf = (chatJid, userJid) => `${chatJid}|${userJid}`;
 
 // Samakan format JID (buang nomor device, misal 123:4@s.whatsapp.net -> 123@s.whatsapp.net)
 function normJid(j) {
@@ -139,10 +145,10 @@ async function renderCard(sock, jid, rec) {
   return card.getBuffer('image/png');
 }
 
-async function getCard(sock, jid, rec) {
-  if (cardCache.has(jid)) return cardCache.get(jid);
+async function getCard(sock, jid, rec, ck) {
+  if (cardCache.has(ck)) return cardCache.get(ck);
   const png = await renderCard(sock, jid, rec);
-  cardCache.set(jid, png);
+  cardCache.set(ck, png);
   return png;
 }
 
@@ -152,14 +158,15 @@ export async function handleAfk(sock, msg, jid, content, text) {
   const cmd = text.startsWith('!') ? text.slice(1).split(/\s+/)[0].toLowerCase() : '';
   if (cmd === 'afk') return; // command !afk dihandle handleAfkCommand
   const senderJid = senderOf(sock, msg, jid);
+  const skey = keyOf(jid, senderJid);
 
   try {
     // 1) User yang sedang AFK kirim pesan lagi -> sambutan sesuai durasi
-    if (db[senderJid]) {
-      const rec = db[senderJid];
+    if (db[skey]) {
+      const rec = db[skey];
       const ms = Date.now() - rec.since;
-      delete db[senderJid];
-      cardCache.delete(senderJid);
+      delete db[skey];
+      cardCache.delete(skey);
       await saveDb();
       const line = pick(AFK_WELCOME_LINES[pickBucket(ms)])
         .replaceAll('{pengirim}', `@${numOf(senderJid)}`)
@@ -175,10 +182,11 @@ export async function handleAfk(sock, msg, jid, content, text) {
 
     let sent = 0;
     for (const t of targets) {
-      const rec = db[t];
+      const tkey = keyOf(jid, t);
+      const rec = db[tkey];
       if (!rec) continue;
       if (++sent > MAX_MENTION_CARDS) break;
-      const png = await getCard(sock, t, rec);
+      const png = await getCard(sock, t, rec, tkey);
       const dur = formatDuration(Date.now() - rec.since);
       await sock.sendMessage(
         jid,
@@ -198,17 +206,18 @@ export async function handleAfk(sock, msg, jid, content, text) {
 // !afk [alasan]: simpan status AFK dan kirim kartu AFK
 export async function handleAfkCommand(sock, msg, jid, text) {
   const senderJid = senderOf(sock, msg, jid);
+  const skey = keyOf(jid, senderJid);
   const typed = text.slice(4).trim().replace(/\s+/g, ' ').slice(0, 200);
   const reason = typed || pick(AFK_DEFAULT_REASONS);
   const name = (msg.pushName || numOf(senderJid)).slice(0, 40);
   const rec = { since: Date.now(), reason, name };
-  db[senderJid] = rec;
-  cardCache.delete(senderJid);
+  db[skey] = rec;
+  cardCache.delete(skey);
   await saveDb();
 
   const caption = `@${numOf(senderJid)} sekarang AFK.\nAlasan: ${reason}\nSejak ${fmtTime(rec.since)}.`;
   try {
-    const png = await getCard(sock, senderJid, rec);
+    const png = await getCard(sock, senderJid, rec, skey);
     await sock.sendMessage(jid, { image: png, caption, mentions: [senderJid] }, { quoted: msg });
   } catch (err) {
     console.error('Kartu AFK gagal:', err?.message || err);
