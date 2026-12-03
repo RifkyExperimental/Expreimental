@@ -33,6 +33,7 @@ import { handleWatermark, withStickerMeta, DEFAULT_WATERMARK } from './wm.js';
 import { tagGate, markTagUsed, harshWarning, cooldownNotice } from './antispam.js';
 import { initOwners, handleOwnerCommand, isOwner } from './owner.js';
 import { initControl, isGroupOff, handleOnOff, handlePanelDisable } from './control.js';
+import { handleBonk } from './bonk.js';
 
 const MAX_STICKER_BYTES = 500 * 1024;
 
@@ -282,6 +283,12 @@ async function handleMessage(sock, msg) {
   // !owner / !unowner = rahasia, hanya creator (owner.js). Tidak ada di !menu.
   if (cmd === 'owner' || cmd === 'unowner') {
     await handleOwnerCommand(sock, msg, jid, getContextInfo(content), text, cmd);
+    return;
+  }
+
+  // !bonk = sarkas untuk member ngawur (owner, nomor bot). Tidak ada di !menu. (bonk.js)
+  if (cmd === 'bonk') {
+    await handleBonk(sock, msg, jid, getContextInfo(content));
     return;
   }
 
