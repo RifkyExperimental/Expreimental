@@ -45,19 +45,32 @@ export async function probeDuration(file) {
 
 // Audio: potong ke maxSeconds, lalu mono Opus. Dua tahap (stereo 64k lalu mono) karena pola ini sudah terbukti bisa diputar di WA.
 // Audio besar (> 1 MB) atau panjang (> 13 detik) memakai mono 16k, lainnya mono 24k.
-export async function encodeAudio(inFile, dir, audioBytes, maxSeconds = SOUNDCSTM_MAX_SECONDS) {
+// keepQuality (khusus foto): potong ke maxSeconds lalu Opus stereo 96k tanpa downscale, satu tahap.
+// Kalau proses ini gagal, otomatis turun ke jalur lama (mono) sebagai fallback darurat.
+export async function encodeAudio(inFile, dir, audioBytes, maxSeconds = SOUNDCSTM_MAX_SECONDS, { keepQuality = false } = {}) {
   const duration = await probeDuration(inFile);
-  const big = audioBytes > BIG_AUDIO_BYTES || duration > maxSeconds;
-  const stereo = path.join(dir, 'audio_stereo.ogg');
   const out = path.join(dir, 'audio.ogg');
 
+  if (keepQuality) {
+    try {
+      await ffmpeg(['-i', inFile, '-t', String(maxSeconds), '-map', '0:a:0', '-vn',
+        '-c:a', 'libopus', '-b:a', '96k', '-ac', '2', '-ar', '48000', '-f', 'ogg', out]);
+      const seconds = Math.min(maxSeconds, Math.max(1, await probeDuration(out)));
+      return { file: out, seconds, big: false, quality: 'high' };
+    } catch (err) {
+      console.error('[soundcstm] encode audio kualitas tinggi gagal, pakai fallback mono:', err?.message);
+    }
+  }
+
+  const big = audioBytes > BIG_AUDIO_BYTES || duration > maxSeconds;
+  const stereo = path.join(dir, 'audio_stereo.ogg');
   await ffmpeg(['-i', inFile, '-t', String(maxSeconds), '-map', '0:a:0', '-vn',
     '-c:a', 'libopus', '-b:a', '64k', '-ac', '2', '-ar', '48000', '-f', 'ogg', stereo]);
   await ffmpeg(['-i', stereo, '-vn', '-c:a', 'libopus', '-b:a', big ? '16k' : '24k', '-ac', '1', '-ar', '48000',
     '-f', 'ogg', out]);
 
   const seconds = Math.min(maxSeconds, Math.max(1, await probeDuration(out)));
-  return { file: out, seconds, big };
+  return { file: out, seconds, big, quality: 'low' };
 }
 
 // Potong audio yang sudah jadi ke durasi lebih pendek (tanpa encode ulang, hemat CPU)

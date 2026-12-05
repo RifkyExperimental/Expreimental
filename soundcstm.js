@@ -14,6 +14,7 @@ import {
 
 export { SOUNDCSTM_MAX_SECONDS };
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
+const PHOTO_MAX_SECONDS = 30; // batas audio untuk foto (gambar statis)
 
 // Cari gambar/GIF/video dari pesan perintah atau dari pesan yang di-reply
 function findVisual(sources) {
@@ -35,16 +36,18 @@ function findAudio(sources) {
 }
 
 // Durasi yang dicoba berurutan: durasi penuh dulu, lalu dipangkas 9 dan 6 detik kalau fps/kualitas belum cukup.
-function durationSteps(full) {
+// Foto tidak dipangkas: audio tetap utuh sampai 30 detik, yang diturunkan hanya fps/kualitas.
+function durationSteps(full, photo) {
+  if (photo) return [full];
   return [full, ...[9, 6].filter((d) => d < full)];
 }
 
 // Inti pembuatan stiker suara, dipakai dua command: audio (potong, mono) lalu visual (WebP bertahap <= 500 KiB).
 // Mengembalikan { webp, audio, seconds }. Melempar error yang jelas kalau tidak bisa.
-async function buildSoundSticker({ dir, visualPath, kind, audioPath, audioBytes, maxSeconds, loop }) {
-  const audio = await encodeAudio(audioPath, dir, audioBytes, maxSeconds);
+async function buildSoundSticker({ dir, visualPath, kind, audioPath, audioBytes, maxSeconds, loop, keepQuality = false }) {
+  const audio = await encodeAudio(audioPath, dir, audioBytes, maxSeconds, { keepQuality });
   if (!(await isAudible(audio.file))) throw new Error('audio senyap atau terlalu pelan');
-  for (const seconds of durationSteps(audio.seconds)) {
+  for (const seconds of durationSteps(audio.seconds, keepQuality)) {
     const visual = await encodeVisual(visualPath, kind, seconds, dir, { loop });
     if (visual) {
       const audioFile = seconds < audio.seconds ? await trimAudio(audio.file, dir, seconds) : audio.file;
@@ -119,9 +122,11 @@ export async function handleSoundCustom(sock, msg, jid, content, ctx, deps) {
     await writeFile(visIn, visBuf);
     await writeFile(audIn, audBuf);
 
-    // GIF/video di-loop sampai audio habis, gambar diam; durasi maksimal 13 detik
+    // Foto: audio sampai 30 detik tanpa downscale, gambar diam. GIF/video: di-loop, maksimal 13 detik.
+    const photo = visual.kind === 'image';
     const out = await buildSoundSticker({
-      dir, visualPath: visIn, kind: visual.kind, audioPath: audIn, audioBytes: audBuf.length, loop: true,
+      dir, visualPath: visIn, kind: visual.kind, audioPath: audIn, audioBytes: audBuf.length,
+      maxSeconds: photo ? PHOTO_MAX_SECONDS : SOUNDCSTM_MAX_SECONDS, loop: true, keepQuality: photo,
     });
     out.webp = withStickerMeta(out.webp, DEFAULT_WATERMARK);
     await sendSoundSticker(sock, wa, jid, msg, out);
