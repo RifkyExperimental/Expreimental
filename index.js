@@ -17,8 +17,6 @@ const {
   useMultiFileAuthState,
   fetchLatestWaWebVersion,
   DisconnectReason,
-  downloadVideoForSoundSticker,
-  sendVideoAsSoundSticker,
   downloadMediaMessage,
   jidNormalizedUser,
   normalizeMessageContent,
@@ -34,6 +32,7 @@ import { tagGate, markTagUsed, harshWarning, cooldownNotice } from './antispam.j
 import { initOwners, handleOwnerCommand, isOwner } from './owner.js';
 import { initControl, isGroupOff, handleOnOff, handlePanelDisable } from './control.js';
 import { handleBonk } from './bonk.js';
+import { handleSoundCustom, handleSoundVideo } from './soundcstm.js';
 
 const MAX_STICKER_BYTES = 500 * 1024;
 
@@ -59,6 +58,7 @@ const MENU_SECTIONS = [
       ['!sa', 'gambar jadi stiker'],
       ['!savid', 'video jadi stiker'],
       ['!savidsound', 'video jadi stiker + audio'],
+      ['!sasoundcstm', 'gambar/GIF + audio jadi stiker suara _(maks 13 detik)_'],
       ['!wm <teks>', 'ganti watermark _(reply stiker)_'],
     ],
   },
@@ -193,6 +193,7 @@ async function handleMessage(sock, msg) {
     content.extendedTextMessage?.text ||
     content.imageMessage?.caption ||
     content.videoMessage?.caption ||
+    content.documentMessage?.caption ||
     ''
   ).trim();
 
@@ -236,7 +237,16 @@ async function handleMessage(sock, msg) {
 
   // !savidsound = video jadi sound sticker (bersuara)
   if (cmd === 'savidsound') {
-    await handleSoundSticker(sock, msg, jid);
+    await handleSoundVideo(sock, msg, jid, { wa, logger: pino({ level: 'silent' }) });
+    return;
+  }
+
+  // !sasoundcstm = gambar/GIF/video + audio jadi stiker bersuara, maks 13 detik (soundcstm.js)
+  if (cmd === 'sasoundcstm') {
+    await handleSoundCustom(sock, msg, jid, content, getContextInfo(content), {
+      wa,
+      logger: pino({ level: 'silent' }),
+    });
     return;
   }
 
@@ -360,26 +370,6 @@ function resolveMedia(jid, msg, content, type) {
     };
   }
   return null;
-}
-
-// !savidsound: video dengan suara (sound sticker)
-async function handleSoundSticker(sock, msg, jid) {
-  await sock.sendMessage(jid, { text: 'Sedang membuat sticker...' }, { quoted: msg });
-  try {
-    const video = await downloadVideoForSoundSticker(msg);
-    await sendVideoAsSoundSticker(sock, jid, video, {
-      quoted: msg,
-      ffmpegPath: 'ffmpeg',
-      ffprobePath: 'ffprobe',
-    });
-  } catch (err) {
-    console.error('Sticker gagal:', err?.code, err?.message);
-    await sock.sendMessage(
-      jid,
-      { text: `Gagal membuat sticker: ${err?.message || 'error tidak diketahui'}` },
-      { quoted: msg },
-    );
-  }
 }
 
 // !savid: video jadi stiker animasi tanpa suara (webp, maks 500 KiB)

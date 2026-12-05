@@ -2,32 +2,24 @@
 - Entry: index.js (ESM, package.json type module). MAIN_FILE=index.js. Node 20.
 - Dependensi: @xbibzlibrary/whatsbibz@2.1.0, qrcode, pino, jimp@1 (kartu AFK). ffmpeg di /usr/bin (libwebp_anim, libopus OK).
 - Login: QR, PNG di halaman web port 12277. Sesi di folder auth. Jangan hapus auth kecuali user minta.
-- index.js: handleMessage -> handleAfk (sebelum cek "!") -> switch command. MENU_SECTIONS dipakai !menu dan !info.
-- Perintah: !menu, !ping, !info (info.js), !sa, !savid, !savidsound, !wm <teks> (wm.js, reply stiker), !tageveryone (grup, admin, bot admin, anti-spam), !kiss/!hug (lines.js), !pat @tag, !ship @tag @tag atau !ship random (ship.js), !afk [alasan] (afk.js).
-- wm.js: DEFAULT_WATERMARK = "Made by experimental bot by Rifkeh". withStickerMeta(webp, pack, author) menulis chunk EXIF WebP sendiri (tanpa library). Dipakai !sa, !savid, dan !wm.
-- antispam.js: checkSpam(key) per user per grup untuk !tageveryone. Jeda <2 dtk dihitung cepat, >5 kali cepat = diblokir, jeda >=10 dtk reset. Teguran spamWarning() me-mention pengirim saja.
-- getContextInfo(content): cari contextInfo di semua tipe pesan.
-- AFK (afk.js + afk_lines.js): data afk.json (panel root), kartu PNG jimp v1. Contoh alur di AFK_CONTOH.md.
-- !savidsound memakai sendVideoAsSoundSticker dari library, belum diberi watermark (library yang membuat stikernya).
-- PATCH di node_modules/@xbibzlibrary/whatsbibz/lib/Utils/sound-sticker.js (hilang kalau whatsbibz di-install ulang):
-  1) SOUND_STICKER_MAX_SECONDS = 10. 2) Array fps/kualitas: [[12, 70], [12, 55], [12, 42], [12, 30], [12, 20]].
-- Status: bot tersambung (restart terakhir OK, halaman web jalan).
-- Belum dikonfirmasi user di WhatsApp: !wm, anti-spam !tageveryone, sound sticker bersuara, reply !hug/!kiss/!pat (tag di balasan tampil LID), !info, !ship random, AFK.
-- Nomor kedua: belum dijawab user (sesi kedua di panel ini atau panel baru). Jangan dikerjakan sebelum user jawab.
-- Alternatif wa-sound-sticker: belum dicoba, pihak ketiga, perlu persetujuan user.
-- Peringatan library: sharp dan fluent-ffmpeg tidak terpasang (tidak perlu untuk fitur sekarang).
-- Cek syntax: pakai node --check <file> lewat run_command (check_syntax pernah gagal di container).
-- antispam.js (revisi): setelah !tageveryone sukses, cooldown 10 dtk (markTagUsed). Percobaan saat cooldown dihitung strike: ke-1..4 dibalas sisa cooldown, ke-5 teguran keras "JANGAN SPAM!!!" (harshWarning), hitungan reset. Jeda >=10 dtk tanpa percobaan juga reset. Dipakai di handleTagEveryone (index.js): tagGate sebelum, markTagUsed sesudah kirim.
-- owner.js: !owner dan !unowner (rahasia, tidak di !menu, selain creator diabaikan tanpa balasan + log). Creator = nomor bot (sock.user id/lid). Owner tambahan disimpan di owners.json (panel root, tulis atomik). senderIds() memakai participantAlt/remoteJidAlt dulu, lalu participant/remoteJid (Solusi Alt @lid). isOwner(sock,msg) siap dipakai untuk cek izin.
-- Catatan search_files: pola dengan | wajib regex=true, kalau tidak hasilnya kosong palsu.
-- control.js (baru): !on / !off per grup dan !paneldisable. Status off disimpan di groups-state.json (panel root, tulis atomik). Saat grup off, index.js hanya meneruskan !on dan !paneldisable, sisanya diabaikan.
-- !on/!off: boleh admin grup (cek groupMetadata), owner, dan nomor bot. Bukan grup = ditolak.
-- !paneldisable: hanya owner/nomor bot, lalu process.exit(0) setelah 1,5 detik. Nyalakan lagi lewat web KiosPanel (manual).
-- Menu: !on, !off, !paneldisable sudah masuk MENU_SECTIONS. !owner dan !unowner tetap rahasia.
-- Belum dites user di WhatsApp: !on/!off, !paneldisable, dan perilaku diam saat grup off.
-- Header !menu: konstanta MENU_CREDIT di index.js (judul "Expreimental Bot", "by Rifky Bokep", catatan pemakaian wajar). Ditaruh di atas MENU_TEXT. Daftar command tidak berubah.
-- Tampilan !menu dirapikan: MENU_SECTIONS berisi item [cmd, desc] satu baris (`› cmd desc`), tanpa field note. Header bingkai tipis di MENU_CREDIT. Footer dua baris di MENU_TEXT. !on dan !off dipisah supaya !info menampilkan keduanya.
-- !tageveryone izin: admin grup ATAU isOwner (creator + owner tambahan). Bukan keduanya = ditolak dengan pesan. Cooldown dan anti-spam tetap, dicek sebelum izin. Label menu: _(admin, owner)_.
-- PENDING dari perbaikan stiker ganda: dedup.js sudah dibuat (isDuplicateMessage, TTL 10 menit, max 500 id) tapi BELUM dipasang ke index.js. Bug yang ditemukan: startBot() dipanggil ulang saat reconnect, listener messages.upsert socket lama tetap aktif dan memakai variabel global sock. Perbaikan yang direncanakan: listener per socket (pakai sock lokal), matikan listener lama, pasang isDuplicateMessage di messages.upsert.
-- AFK per grup: kunci di afk.json = "groupJid|userJid" (keyOf di afk.js). Cache kartu pakai kunci yang sama. Data lama tanpa ID grup dibuang saat load. Chat pribadi memakai ID chat sebagai bagian kunci.
-- bonk.js (baru): !bonk khusus owner (isOwner) dan nomor bot, tidak di !menu. Target = pengirim yang di-reply (ctx.participant) atau @tag pertama. Kalau reply berisi command "!xxx", dipakai di kalimat sarkas. Dipanggil di index.js setelah cabang !owner/!unowner dan setelah gate !off.
+- index.js: handleMessage -> gate !off -> handleAfk -> switch command. MENU_SECTIONS dipakai !menu dan !info.
+- Perintah: !menu, !ping, !info, !sa, !savid, !savidsound, !sasoundcstm, !wm <teks>, !tageveryone (admin/owner, anti-spam), !on/!off, !paneldisable, !owner/!unowner (rahasia), !bonk (owner, rahasia), !kiss/!hug/!pat, !ship, !afk.
+- bonk.js: handleBonk, target reply (ctx.participant) atau @tag pertama.
+- wm.js: DEFAULT_WATERMARK, withStickerMeta(webp, pack, author) menulis EXIF sendiri.
+- antispam.js, owner.js (senderIds pakai Alt @lid), control.js (groups-state.json), afk.js (kunci groupJid|userJid), dedup.js (belum dipasang).
+- !savid (index.js, MAX_STICKER_BYTES = 500 KiB, ffmpeg libwebp).
+- soundcstm.js: dua command stiker suara, keduanya lewat buildSoundSticker (audio + visual) dan sendSoundSticker (upload + relay, watermark DEFAULT_WATERMARK):
+  - handleSoundCustom: !sasoundcstm, gambar/GIF/video + audio (voice note atau dokumen audio/*), reply didukung. GIF/video di-loop, gambar diam (noise alls=6), maks 13 detik.
+  - handleSoundVideo: !savidsound, video dengan audionya sendiri (downloadVideoForSoundSticker dari library, mengembalikan Buffer). Video tidak di-loop, durasi = min(13, durasi video). Video tanpa audio ditolak dengan pesan jelas.
+- soundcstm-encode.js: encodeAudio (potong maxSeconds, stereo 64k lalu mono 32k; audio >1 MB atau panjang pakai 24k), hasAudioStream, isAudible (volumedetect > -70 dB), encodeVisual (WebP dari libwebp_anim, TIERS 512px fps12 q70 sampai 320px fps8 q20, opsi loop, batas 500 KiB, null kalau tidak muat).
+- Semua file sementara scust-* / vidsnd-* dihapus di finally.
+- Bug "Cannot access 'audio' before initialization" sudah diperbaiki: variabel hasil findAudio tidak lagi bentrok dengan hasil encodeAudio (ada di fungsi terpisah).
+- PATCH node_modules/@xbibzlibrary/whatsbibz/lib/Utils/sound-sticker.js sudah tidak dipakai command mana pun (hilang kalau whatsbibz di-install ulang, tidak masalah).
+- index.js: text command ikut documentMessage.caption (dibutuhkan untuk audio dokumen).
+- Status: bot tersambung. Belum dikonfirmasi user di WhatsApp: !sasoundcstm (kedua pola, GIF rumit, audio panjang), !savidsound bersuara, !bonk, !wm, anti-spam, reply !hug/!kiss/!pat, !info, !ship random, AFK, !on/!off, !paneldisable.
+- Nomor kedua: belum dijawab user. Jangan dikerjakan sebelum user jawab.
+- Peringatan library: sharp dan fluent-ffmpeg tidak terpasang (tidak perlu).
+- Cek syntax: node --check <file> lewat run_command (check_syntax pernah gagal di container).
+- Catatan search_files: pola dengan | wajib regex=true.
+- Belum dikerjakan: dedup.js belum dipasang (listener messages.upsert ganda setelah reconnect bisa bikin stiker ganda).
+- Belum diputuskan user: AFK di grup !off, cooldown !tageveryone untuk owner, tag LID di !hug/!kiss.
