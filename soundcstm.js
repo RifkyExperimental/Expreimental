@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { withStickerMeta, DEFAULT_WATERMARK } from './wm.js';
 import {
-  SOUNDCSTM_MAX_SECONDS, STICKER_MAX_BYTES, encodeAudio, encodeVisual, hasAudioStream, isAudible, probeDuration,
+  SOUNDCSTM_MAX_SECONDS, STICKER_MAX_BYTES, encodeAudio, encodeVisual, hasAudioStream, isAudible, probeDuration, trimAudio,
 } from './soundcstm-encode.js';
 
 export { SOUNDCSTM_MAX_SECONDS };
@@ -34,16 +34,24 @@ function findAudio(sources) {
   return null;
 }
 
+// Durasi yang dicoba berurutan: durasi penuh dulu, lalu dipangkas 9 dan 6 detik kalau fps/kualitas belum cukup.
+function durationSteps(full) {
+  return [full, ...[9, 6].filter((d) => d < full)];
+}
+
 // Inti pembuatan stiker suara, dipakai dua command: audio (potong, mono) lalu visual (WebP bertahap <= 500 KiB).
 // Mengembalikan { webp, audio, seconds }. Melempar error yang jelas kalau tidak bisa.
 async function buildSoundSticker({ dir, visualPath, kind, audioPath, audioBytes, maxSeconds, loop }) {
   const audio = await encodeAudio(audioPath, dir, audioBytes, maxSeconds);
   if (!(await isAudible(audio.file))) throw new Error('audio senyap atau terlalu pelan');
-  const visual = await encodeVisual(visualPath, kind, audio.seconds, dir, { loop });
-  if (!visual) {
-    throw new Error(`stiker tidak muat di ${STICKER_MAX_BYTES / 1024} KiB walau kualitas sudah diturunkan, coba media yang lebih sederhana atau lebih pendek`);
+  for (const seconds of durationSteps(audio.seconds)) {
+    const visual = await encodeVisual(visualPath, kind, seconds, dir, { loop });
+    if (visual) {
+      const audioFile = seconds < audio.seconds ? await trimAudio(audio.file, dir, seconds) : audio.file;
+      return { webp: await readFile(visual.file), audio: await readFile(audioFile), seconds };
+    }
   }
-  return { webp: await readFile(visual.file), audio: await readFile(audio.file), seconds: audio.seconds };
+  throw new Error(`stiker tidak muat di ${STICKER_MAX_BYTES / 1024} KiB walau fps, kualitas, dan durasi sudah diturunkan. Coba GIF/video yang lebih sederhana atau lebih pendek`);
 }
 
 // Upload dan kirim stiker suara seperti sendVideoAsSoundSticker (library). Pesan perintah jadi quote.

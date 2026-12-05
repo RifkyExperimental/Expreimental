@@ -8,15 +8,19 @@
 - wm.js: DEFAULT_WATERMARK, withStickerMeta(webp, pack, author) menulis EXIF sendiri.
 - antispam.js, owner.js (senderIds pakai Alt @lid), control.js (groups-state.json), afk.js (kunci groupJid|userJid), dedup.js (belum dipasang).
 - !savid (index.js, MAX_STICKER_BYTES = 500 KiB, ffmpeg libwebp).
-- soundcstm.js: dua command stiker suara, keduanya lewat buildSoundSticker (audio + visual) dan sendSoundSticker (upload + relay, watermark DEFAULT_WATERMARK):
+- soundcstm.js: dua command stiker suara, keduanya lewat buildSoundSticker (audio lalu visual) dan sendSoundSticker (upload + relay, watermark DEFAULT_WATERMARK):
   - handleSoundCustom: !sasoundcstm, gambar/GIF/video + audio (voice note atau dokumen audio/*), reply didukung. GIF/video di-loop, gambar diam (noise alls=6), maks 13 detik.
-  - handleSoundVideo: !savidsound, video dengan audionya sendiri (downloadVideoForSoundSticker dari library, mengembalikan Buffer). Video tidak di-loop, durasi = min(13, durasi video). Video tanpa audio ditolak dengan pesan jelas.
-- soundcstm-encode.js: encodeAudio (potong maxSeconds, stereo 64k lalu mono 32k; audio >1 MB atau panjang pakai 24k), hasAudioStream, isAudible (volumedetect > -70 dB), encodeVisual (WebP dari libwebp_anim, TIERS 512px fps12 q70 sampai 320px fps8 q20, opsi loop, batas 500 KiB, null kalau tidak muat).
+  - handleSoundVideo: !savidsound, video dengan audionya sendiri (downloadVideoForSoundSticker dari library, mengembalikan Buffer). Video tidak di-loop, durasi = min(13, durasi video). Video tanpa audio ditolak.
+  - durationSteps: durasi penuh, lalu dipangkas 9 dan 6 detik (trimAudio, copy tanpa encode ulang) kalau semua tier fps/kualitas belum muat.
+- soundcstm-encode.js:
+  - encodeAudio: potong maxSeconds, stereo 64k lalu mono Opus. Mono 24k, atau 16k kalau audio > 1 MB atau > 13 detik.
+  - encodeVisual: WebP libwebp_anim, skala SELALU 512x512 penuh (jangan diperkecil, stiker terlihat mini). TIERS fps/kualitas: 10/60, 10/45, 8/40, 8/30, 6/30, 6/20. Berhenti di tier pertama <= 500 KiB, null kalau tidak muat.
+  - hasAudioStream, isAudible (volumedetect > -70 dB).
+- Tes lokal: video uji 13 detik 512px muat di fps 6 q 20 (479 KB). Gambar diam muat di tier pertama (212 KB).
 - Semua file sementara scust-* / vidsnd-* dihapus di finally.
-- Bug "Cannot access 'audio' before initialization" sudah diperbaiki: variabel hasil findAudio tidak lagi bentrok dengan hasil encodeAudio (ada di fungsi terpisah).
-- PATCH node_modules/@xbibzlibrary/whatsbibz/lib/Utils/sound-sticker.js sudah tidak dipakai command mana pun (hilang kalau whatsbibz di-install ulang, tidak masalah).
+- PATCH node_modules sound-sticker.js sudah tidak dipakai command mana pun.
 - index.js: text command ikut documentMessage.caption (dibutuhkan untuk audio dokumen).
-- Status: bot tersambung. Belum dikonfirmasi user di WhatsApp: !sasoundcstm (kedua pola, GIF rumit, audio panjang), !savidsound bersuara, !bonk, !wm, anti-spam, reply !hug/!kiss/!pat, !info, !ship random, AFK, !on/!off, !paneldisable.
+- Status: bot tersambung. Belum dikonfirmasi user di WhatsApp: !sasoundcstm (kedua pola, GIF rumit, audio panjang), !savidsound bersuara dan ukuran tampilan, !bonk, !wm, anti-spam, reply !hug/!kiss/!pat, !info, !ship random, AFK, !on/!off, !paneldisable.
 - Nomor kedua: belum dijawab user. Jangan dikerjakan sebelum user jawab.
 - Peringatan library: sharp dan fluent-ffmpeg tidak terpasang (tidak perlu).
 - Cek syntax: node --check <file> lewat run_command (check_syntax pernah gagal di container).
