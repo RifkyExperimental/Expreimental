@@ -29,3 +29,4 @@
 - Belum diputuskan user: AFK di grup !off, cooldown !tageveryone untuk owner, tag LID di !hug/!kiss.
 - !sasoundcstm FOTO (gambar statis): audio dipotong sampai 30 detik (PHOTO_MAX_SECONDS di soundcstm.js) dan di-encode Opus stereo 96k tanpa downscale (keepQuality di encodeAudio, quality 'high'). Kalau gagal, otomatis fallback ke jalur lama mono 24k/16k (quality 'low'). Foto tidak dipangkas ke 9/6 detik (durationSteps), hanya fps/kualitas yang turun. Tes lokal foto 30 detik: fps 6 q 30 = 395 KB.
 - GIF/video !sasoundcstm tetap maks 13 detik, loop, dipangkas 9/6 detik kalau perlu, fps/kualitas bertahap sampai <= 500 KiB.
+- !tageveryone: setelah pesan tag terkirim, pesan command asli dihapus untuk semua orang lewat sock.sendMessage(jid, { delete: msg.key }) dalam try/catch sendiri (gagal hapus hanya di-log, tag tetap jalan). Library: messages-send.js mengatur attribute edit 8 untuk grup dan pesan orang lain, 7 untuk pesan sendiri.

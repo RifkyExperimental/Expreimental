@@ -352,6 +352,12 @@ async function handleTagEveryone(sock, msg, jid, text) {
     const mentions = meta.participants.map((p) => p.id);
     await sock.sendMessage(jid, { text: body, mentions }, { quoted: msg });
     markTagUsed(spamKey);
+    // Hapus pesan command asli untuk semua orang (delete for everyone). Gagal hapus tidak boleh membatalkan tag.
+    try {
+      await sock.sendMessage(jid, { delete: msg.key });
+    } catch (delErr) {
+      console.error('Hapus pesan !tageveryone gagal:', delErr?.message);
+    }
   } catch (err) {
     console.error('TagEveryone gagal:', err?.message);
     await sock.sendMessage(jid, { text: `Gagal tag semua: ${err?.message || 'error tidak diketahui'}` }, { quoted: msg });
